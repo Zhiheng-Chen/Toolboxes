@@ -2,7 +2,7 @@ using Pkg;Pkg.activate(raw"D:\Toolboxes\JuliaTools");Pkg.instantiate()  # change
 using PythonCall 
 using CondaPkg
 
-function bilateralFilter(inputPath::String;outputPath::String="",
+function bilateral_filter(input_path::String;output_path::String="",
                          diameter::Int=9,sigma_color::Float64=2500.0,sigma_space::Float64=50.0)
     # diameter: range of pixels of blur; 9 by default
     # sigma_color: range of colors to mix（to what extent to "trust" different colors; larger=more blurred); 100 by default
@@ -11,31 +11,31 @@ function bilateralFilter(inputPath::String;outputPath::String="",
     # import inside function ensures it works even if module is precompiled
     cv2 = pyimport("cv2")
 
-    if !isfile(inputPath)
-        error("input video not found: $inputPath")
+    if !isfile(input_path)
+        error("input video not found: $input_path")
     end
-    if isempty(outputPath)
-        outputPath = replace(inputPath,".mp4"=>"_Filtered.mp4")
+    if isempty(output_path)
+        output_path = replace(input_path,".mp4"=>"_filtered.mp4")
     end
 
     # open video capture
-    cap = cv2.VideoCapture(inputPath)
+    cap = cv2.VideoCapture(input_path)
     
     # get video properties
     fps = pyconvert(Float64,cap.get(cv2.CAP_PROP_FPS))
     width = pyconvert(Int,cap.get(cv2.CAP_PROP_FRAME_WIDTH))
     height = pyconvert(Int,cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
-    frameCount = pyconvert(Int,cap.get(cv2.CAP_PROP_FRAME_COUNT))
+    frame_count = pyconvert(Int,cap.get(cv2.CAP_PROP_FRAME_COUNT))
 
     # setup video writer
     # Python: cv2.VideoWriter_fourcc(*'mp4v')
     # Julia: pass characters individually
     fourcc = cv2.VideoWriter_fourcc("m","p","4","v")
-    out = cv2.VideoWriter(outputPath,fourcc,fps,(width,height))
+    out = cv2.VideoWriter(output_path,fourcc,fps,(width,height))
 
-    println("starting bilateral filter on $frameCount frames...")
+    println("starting bilateral filter on $frame_count frames...")
     
-    currentFrame = 0
+    current_frame = 0
     
     try
         while true
@@ -57,13 +57,13 @@ function bilateralFilter(inputPath::String;outputPath::String="",
             # write frame
             out.write(filtered)
 
-            currentFrame += 1
-            if currentFrame % 10 == 0
-                print("\rprogress: $currentFrame / $frameCount")
+            current_frame += 1
+            if current_frame % 10 == 0
+                print("\rprogress: $current_frame / $frame_count")
                 GC.gc()
             end
         end
-        println("\nfinished; output saved to: $outputPath")
+        println("\nfinished; output saved to: $output_path")
         
     catch e
         println("\nerror during processing: $e")
@@ -75,15 +75,17 @@ function bilateralFilter(inputPath::String;outputPath::String="",
     end
 end
 
-function interpVideo_opticalFlow(inputPath::String;outputPath::String="",interpolation::String="2x")
+function interp_video(input_path::String;output_path::String="",interpolation::String="2x")
+    # optical flow frame interpolation
+
     cv2 = pyimport("cv2")
     np = pyimport("numpy") # need numpy for meshgrid and array math
 
-    if !isfile(inputPath)
-        error("input video not found: $inputPath")
+    if !isfile(input_path)
+        error("input video not found: $input_path")
     end
-    if isempty(outputPath)
-        outputPath = replace(inputPath,".mp4"=>"_Interpolated.mp4")
+    if isempty(output_path)
+        output_path = replace(input_path,".mp4"=>"_interpolated.mp4")
     end
 
     # parse multiplier (e.g., "4x"->4)
@@ -93,7 +95,7 @@ function interpVideo_opticalFlow(inputPath::String;outputPath::String="",interpo
         error("invalid interpolation format; use '2x', '4x', etc.")
     end
 
-    cap = cv2.VideoCapture(inputPath)
+    cap = cv2.VideoCapture(input_path)
     
     # get properties and convert to Julia types
     fps = pyconvert(Float64,cap.get(cv2.CAP_PROP_FPS))
@@ -104,7 +106,7 @@ function interpVideo_opticalFlow(inputPath::String;outputPath::String="",interpo
     # setup VideoWriter
     fourcc = cv2.VideoWriter_fourcc("m","p","4","v")
     fps_out = fps*multiplier
-    out = cv2.VideoWriter(outputPath,fourcc,fps_out,(width,height))
+    out = cv2.VideoWriter(output_path,fourcc,fps_out,(width,height))
 
     println("starting interpolation ($interpolation) on $totalFrames frames...")
 
@@ -124,7 +126,7 @@ function interpVideo_opticalFlow(inputPath::String;outputPath::String="",interpo
     # note: must pass a Python List/Tuple to dstack
     base_map = np.dstack((grid_x,grid_y)).astype(np.float32)
 
-    currentFrame = 0
+    current_frame = 0
     
     try
         while true
@@ -137,16 +139,18 @@ function interpVideo_opticalFlow(inputPath::String;outputPath::String="",interpo
 
             # calculate Optical Flow (Farneback)
             # returns a NumPy array (Py object)
-            flow = cv2.calcOpticalFlowFarneback(prev_gray,next_gray,nothing,
-                                                pyr_scale=0.5,levels=3,winsize=15,
-                                                iterations=3,poly_n=5,poly_sigma=1.2,flags=0)
+            flow = cv2.calcOpticalFlowFarneback(
+                prev_gray,next_gray,nothing,
+                pyr_scale=0.5,levels=3,winsize=15,
+                iterations=3,poly_n=5,poly_sigma=1.2,flags=0
+            )
 
             # write original frame
             out.write(prev_frame)
 
             # interpolate intermediate frames
-            for i in 1:(multiplier - 1)
-                alpha = i / multiplier
+            for i in 1:(multiplier-1)
+                alpha = i/multiplier
                 
                 # math on PyObjects
                 # PythonCall forwards these operators to Python's __add__ and __mul__
@@ -162,17 +166,16 @@ function interpVideo_opticalFlow(inputPath::String;outputPath::String="",interpo
             prev_frame = next_frame
             prev_gray = next_gray
 
-            currentFrame += 1
-            if currentFrame % 10 == 0
-                print("\rprogress: $currentFrame / $totalFrames frames processed")
+            current_frame += 1
+            if current_frame % 10 == 0
+                print("\rprogress: $current_frame / $totalFrames frames processed")
                 GC.gc()
             end
         end
 
         # write the very last frame
         out.write(prev_frame)
-        println("\nfinished; output saved to: $outputPath")
-
+        println("\nfinished; output saved to: $output_path")
     catch e
         println("\nerror: $e")
         rethrow(e)
@@ -182,12 +185,12 @@ function interpVideo_opticalFlow(inputPath::String;outputPath::String="",interpo
     end
 end
 
-function reverseVideo(inputPath::String;outputPath::String="")
-    if !isfile(inputPath)
-        error("input video not found: $inputPath")
+function reverse_video(input_path::String;output_path::String="")
+    if !isfile(input_path)
+        error("input video not found: $input_path")
     end
-    if isempty(outputPath)
-        outputPath = replace(inputPath,".mp4"=>"_Reversed.mp4")
+    if isempty(output_path)
+        output_path = replace(input_path,".mp4"=>"_reversed.mp4")
     end
 
     # locate ffmpeg inside the Conda environment
@@ -196,35 +199,37 @@ function reverseVideo(inputPath::String;outputPath::String="")
 
     # define temporary filenames
     # use the output name as a base to avoid collisions
-    temp_video = replace(outputPath, r"\.mp4$"i => "_temp_rev_video.mp4")
-    temp_audio = replace(outputPath, r"\.mp4$"i => "_temp_rev_audio.m4a")
+    temp_video = replace(output_path, r"\.mp4$"i => "_temp_rev_video.mp4")
+    temp_audio = replace(output_path, r"\.mp4$"i => "_temp_rev_audio.m4a")
 
-    println("starting reverse process on: $inputPath")
+    println("starting reverse process on: $input_path")
 
     try
         # reverse video (no audio)
-        println(" - reversing video stream...")
-        cmd_v = `$ffmpeg_exe -y -v error -i $inputPath -an -vf reverse -preset ultrafast $temp_video`
+        println("reversing video stream...")
+        cmd_v = `$ffmpeg_exe -y -v error -i $input_path -an -vf reverse -preset ultrafast $temp_video`
         run(cmd_v)
 
-        # reverse audio (no video)
-        println(" - reversing audio stream...")
-        cmd_a = `$ffmpeg_exe -y -v error -i $inputPath -vn -af areverse $temp_audio`
-        run(cmd_a)
+        # reverse audio if exists
+        println("reversing audio stream (if exists)...")
+        cmd_a = `$ffmpeg_exe -y -v error -i $input_path -vn -af areverse $temp_audio`
+        has_audio = success(cmd_a)
 
-        # combine
-        println(" - muxing streams...")
-        cmd_merge = `$ffmpeg_exe -y -v error -i $temp_video -i $temp_audio -c:v copy -c:a aac -shortest $outputPath`
-        run(cmd_merge)
+        if has_audio
+            println("reversing audio stream...")
+            run(`$ffmpeg_exe -y -v error -i $temp_video -i $temp_audio -c:v copy -c:a aac -shortest $output_path`)
+        else
+            println("no audio stream found. saving video only...")
+            mv(temp_video,output_path,force=true)
+        end
 
-        println("reverse finished; output: $outputPath")
-
+        println("reverse finished; output: $output_path")
     catch e
         error("FFmpeg failed: $e")
     finally
-        # Step D: Cleanup intermediate files
-        # This runs even if an error occurs, keeping your folder clean
-        rm(temp_video, force=true)
-        rm(temp_audio, force=true)
+        # cleanup intermediate files
+        # this runs even if an error occurs, keeping your folder clean
+        rm(temp_video,force=true)
+        rm(temp_audio,force=true)
     end
 end
