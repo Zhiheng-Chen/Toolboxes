@@ -1,3 +1,4 @@
+# for audio separation functions, need local AI models deployed; check D:\AI\AudioSep\Documentation
 using Pkg;Pkg.activate(raw"D:\Toolboxes\JuliaTools")
 using PythonCall
 using CondaPkg
